@@ -4,6 +4,7 @@ import static org.hamcrest.Matchers.containsStringIgnoringCase;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -12,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import java.net.URI;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -22,12 +24,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.test.context.ActiveProfiles;
 
 @SpringBootTest(properties = {
         "PORT=0",
         "CORS_ALLOWED_ORIGINS=http://localhost:5173,https://doday-frontend.onrender.com"
 })
 @AutoConfigureMockMvc
+@ActiveProfiles("dev")
 class ApiContractTest {
 
     @Autowired
@@ -36,13 +40,16 @@ class ApiContractTest {
     @Autowired
     private Environment environment;
 
+    @Autowired
+    private Clock clock;
+
     @Test
     void taskEndpointsFollowTheJsonContract() throws Exception {
         MvcResult list = mockMvc.perform(get("/api/tasks"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").isNumber())
                 .andExpect(jsonPath("$[0].title").isString())
-                .andExpect(jsonPath("$[0].dueDate").value(LocalDate.now().toString()))
+                .andExpect(jsonPath("$[0].dueDate").value(LocalDate.now(clock).toString()))
                 .andExpect(jsonPath("$[0].priority").value("MUST_DO"))
                 .andExpect(jsonPath("$[0].done").isBoolean())
                 .andReturn();
@@ -51,7 +58,7 @@ class ApiContractTest {
         mockMvc.perform(get("/api/tasks/{id}", firstId.longValue()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(firstId.longValue()))
-                .andExpect(jsonPath("$.dueDate").value(LocalDate.now().toString()));
+                .andExpect(jsonPath("$.dueDate").value(LocalDate.now(clock).toString()));
 
         MvcResult created = mockMvc.perform(post("/api/tasks")
                         .contentType("application/json")
@@ -156,5 +163,50 @@ class ApiContractTest {
     @Test
     void serverPortUsesTheRenderPortEnvironmentVariable() {
         org.assertj.core.api.Assertions.assertThat(environment.getProperty("server.port")).isEqualTo("0");
+    }
+
+    @Test
+    void taskStatusPatchChangesOnlyTheStatus() throws Exception {
+        MvcResult created = mockMvc.perform(post("/api/tasks")
+                        .contentType("application/json")
+                        .content("{\"title\":\"Patch-Test\",\"dueDate\":\"2026-11-20\",\"priority\":\"NORMAL\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("OPEN"))
+                .andExpect(jsonPath("$.done").value(false))
+                .andReturn();
+        String path = URI.create(created.getResponse().getHeader(HttpHeaders.LOCATION)).getPath();
+
+        mockMvc.perform(patch(path + "/status").contentType("application/json").content("{\"status\":\"IN_PROGRESS\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$.done").value(false))
+                .andExpect(jsonPath("$.title").value("Patch-Test"));
+        mockMvc.perform(get(path)).andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+
+        mockMvc.perform(patch(path + "/status").contentType("application/json").content("{\"status\":\"DONE\"}"))
+                .andExpect(jsonPath("$.done").value(true));
+
+        mockMvc.perform(delete(path)).andExpect(status().isNoContent());
+    }
+
+    @Test
+    void habitDonePatchSetsAFixedValue() throws Exception {
+        MvcResult list = mockMvc.perform(get("/api/habits")).andReturn();
+        Number id = JsonPath.read(list.getResponse().getContentAsString(), "$[0].id");
+
+        mockMvc.perform(patch("/api/habits/{id}/done", id.longValue())
+                        .contentType("application/json").content("{\"done\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.done").value(false));
+        mockMvc.perform(patch("/api/habits/{id}/done", id.longValue())
+                        .contentType("application/json").content("{\"done\":true}"))
+                .andExpect(jsonPath("$.done").value(true));
+    }
+
+    @Test
+    void healthEndpointIsPublic() throws Exception {
+        mockMvc.perform(get("/actuator/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
     }
 }

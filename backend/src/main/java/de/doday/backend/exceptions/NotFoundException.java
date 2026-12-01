@@ -1,4 +1,4 @@
-package de.doday.backend.error;
+package de.doday.backend.exceptions;
 
 public class NotFoundException extends RuntimeException {
 

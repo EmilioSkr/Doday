@@ -9,9 +9,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest
+@ActiveProfiles("dev")
 @Transactional
 class StreakServiceTest {
 
@@ -105,5 +107,23 @@ class StreakServiceTest {
     void settingIsClampedToTheNumberOfHabits() {
         assertThat(settingsService.updateRequiredHabits(99).requiredHabits()).isEqualTo(5);
         assertThat(settingsService.updateRequiredHabits(2).requiredHabits()).isEqualTo(2);
+    }
+
+    @Test
+    void pastDaysKeepTheirOwnRequirementWhenTheSettingChanges() {
+        // Vor drei Tagen reichten 2 von 5, vorgestern und gestern ebenfalls
+        logs.save(new DayLog(today.minusDays(1), 2, 5, 2));
+        logs.save(new DayLog(today.minusDays(2), 2, 5, 2));
+        logs.save(new DayLog(today.minusDays(3), 2, 5, 2));
+
+        // Jemand schiebt den Regler versehentlich auf "alle"
+        settingsService.updateRequiredHabits(5);
+
+        StreakResponse streak = streakService.getStreak();
+
+        // Heute sind 3 von 5 erledigt, das reicht bei 5 nicht. Die Serie bis gestern bleibt aber stehen.
+        assertThat(streak.flameToday()).isFalse();
+        assertThat(streak.currentStreak()).isEqualTo(3);
+        assertThat(streak.longestStreak()).isEqualTo(3);
     }
 }

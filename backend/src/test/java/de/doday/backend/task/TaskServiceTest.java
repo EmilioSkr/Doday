@@ -3,7 +3,7 @@ package de.doday.backend.task;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.doday.backend.error.NotFoundException;
+import de.doday.backend.exceptions.NotFoundException;
 import java.time.LocalDate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -11,9 +11,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest
+@ActiveProfiles("dev")
 @Transactional
 class TaskServiceTest {
 
@@ -118,5 +120,33 @@ class TaskServiceTest {
                 .as("Unbekannte ID 99")
                 .isInstanceOf(NotFoundException.class)
                 .hasMessageContaining("99");
+    }
+
+    @Test
+    @DisplayName("Status IN_PROGRESS wird gespeichert und bleibt bei done=false erhalten")
+    void inProgressIsStoredAndSurvivesDoneFalse() {
+        Task third = service.findAll().get(2); // "Einkaufen für die Woche" ist in Bearbeitung
+        assertThat(third.getStatus()).isEqualTo(TaskStatus.IN_PROGRESS);
+
+        Task same = service.update(third.getId(),
+                new TaskRequest("Einkaufen", LocalDate.of(2026, 11, 20), Priority.NORMAL, false));
+        assertThat(same.getStatus()).isEqualTo(TaskStatus.IN_PROGRESS);
+
+        Task done = service.updateStatus(third.getId(), TaskStatus.DONE);
+        assertThat(done.isDone()).isTrue();
+
+        Task reopened = service.update(third.getId(),
+                new TaskRequest("Einkaufen", LocalDate.of(2026, 11, 20), Priority.NORMAL, false));
+        assertThat(reopened.getStatus()).isEqualTo(TaskStatus.OPEN);
+    }
+
+    @Test
+    @DisplayName("Explizit gesendeter Status hat Vorrang vor done")
+    void explicitStatusWins() {
+        Task first = service.findAll().get(0);
+        Task updated = service.update(first.getId(), new TaskRequest(
+                "Konzept", LocalDate.of(2026, 11, 20), Priority.MUST_DO, TaskStatus.IN_PROGRESS, null));
+        assertThat(updated.getStatus()).isEqualTo(TaskStatus.IN_PROGRESS);
+        assertThat(updated.isDone()).isFalse();
     }
 }

@@ -1,6 +1,6 @@
 package de.doday.backend.habit;
 
-import de.doday.backend.error.NotFoundException;
+import de.doday.backend.exceptions.NotFoundException;
 import de.doday.backend.streak.StreakService;
 import java.util.List;
 import org.springframework.data.domain.Sort;
@@ -39,6 +39,13 @@ public class HabitService {
         if (request.done() != null) {
             existing.setDone(request.done());
         }
+        return repo.save(existing);
+    }
+
+    /** Setzt nur {@code done}. Das ist ein fester Wert und kein Umschalten, ein doppelter Aufruf ändert nichts. */
+    public Habit updateDone(Long id, boolean done) {
+        Habit existing = findById(id);
+        existing.setDone(done);
         return repo.save(existing);
     }
 

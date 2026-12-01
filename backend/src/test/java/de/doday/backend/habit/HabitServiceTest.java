@@ -3,13 +3,15 @@ package de.doday.backend.habit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.doday.backend.error.NotFoundException;
+import de.doday.backend.exceptions.NotFoundException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest
+@ActiveProfiles("dev")
 @Transactional
 class HabitServiceTest {
 
@@ -67,5 +69,14 @@ class HabitServiceTest {
         assertThatThrownBy(() -> service.findById(id))
                 .as("Gelöschte Gewohnheit wird nicht mehr gefunden")
                 .isInstanceOf(NotFoundException.class);
+    }
+
+    @Test
+    void updateDoneSetsAFixedValueAndIsIdempotent() {
+        Long id = service.findAll().get(3).getId(); // "Vokabeln lernen" ist offen
+
+        assertThat(service.updateDone(id, true).isDone()).isTrue();
+        assertThat(service.updateDone(id, true).isDone()).isTrue();
+        assertThat(service.updateDone(id, false).isDone()).isFalse();
     }
 }

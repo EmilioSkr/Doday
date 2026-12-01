@@ -54,7 +54,7 @@ public class StreakService {
 
         List<Habit> all = habits.findAll();
         int done = (int) all.stream().filter(Habit::isDone).count();
-        logs.save(new DayLog(last, done, all.size()));
+        logs.save(new DayLog(last, done, all.size(), settings.getRequiredHabits()));
 
         all.forEach(habit -> habit.setDone(false));
         habits.saveAll(all);
@@ -74,10 +74,12 @@ public class StreakService {
         int doneToday = (int) all.stream().filter(Habit::isDone).count();
         boolean flameToday = isFlame(doneToday, total, required);
 
-        // Alle Tage mit Flamme. Vergangene Tage werden mit der aktuellen Einstellung bewertet.
+        // Alle Tage mit Flamme. Vergangene Tage werden mit der Einstellung von damals bewertet.
+        // Nur alte Einträge ohne gespeicherten Wert nehmen die aktuelle Einstellung.
         Set<LocalDate> flameDays = new TreeSet<>();
         for (DayLog log : logs.findAll()) {
-            if (isFlame(log.getCompleted(), log.getTotal(), required)) {
+            int requiredThen = log.getRequired() != null ? log.getRequired() : required;
+            if (isFlame(log.getCompleted(), log.getTotal(), requiredThen)) {
                 flameDays.add(log.getLogDate());
             }
         }
