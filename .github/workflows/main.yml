@@ -1,0 +1,23 @@
+name: CI for Spring Boot Backend
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'adopt'
+          java-version: '21'
+          
+      - name: Run Tests in backend folder
+        working-directory: ./backend
+        run: ./gradlew test
